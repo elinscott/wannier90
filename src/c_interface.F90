@@ -35,7 +35,9 @@ module w90_library_c
                          w90_get_num_excl_bands_f => w90_get_num_excl_bands, &
                          w90_get_excl_bands_f => w90_get_excl_bands, &
                          w90_print_info_f => w90_print_info, &
-                         w90_get_spreads_f => w90_get_spreads, w90_input_setopt_ff => w90_input_setopt, &
+                         w90_get_spreads_f => w90_get_spreads, &
+                         w90_get_energy_centres_f => w90_get_energy_centres, &
+                         w90_get_energy_spreads_f => w90_get_energy_spreads, w90_input_setopt_ff => w90_input_setopt, &
                          w90_input_reader_f => w90_input_reader, &
                          w90_project_overlap_f => w90_project_overlap, &
                          w90_set_eigval_f => w90_set_eigval, w90_set_m_local_f => w90_set_m_local, &
@@ -282,6 +284,30 @@ contains
     call c_f_pointer(w90_obj%caddr, w90_fptr)
     call c_f_pointer(spreads, fspreads, [w90_fptr%num_wann])
     call w90_get_spreads_f(w90_fptr, fspreads)
+  end subroutine
+
+  subroutine w90_get_energy_centres(w90_obj, energy_centres) bind(c)
+    ! returns the energy centres (eV) of dually localised wfs
+    implicit none
+    type(w90_data), value :: w90_obj
+    type(c_ptr), value :: energy_centres
+    type(lib_common_type), pointer :: w90_fptr
+    real(kind=c_double), pointer :: fvalues(:)
+    call c_f_pointer(w90_obj%caddr, w90_fptr)
+    call c_f_pointer(energy_centres, fvalues, [w90_fptr%num_wann])
+    call w90_get_energy_centres_f(w90_fptr, fvalues)
+  end subroutine
+
+  subroutine w90_get_energy_spreads(w90_obj, energy_spreads) bind(c)
+    ! returns the energy spreads (eV^2) of dually localised wfs
+    implicit none
+    type(w90_data), value :: w90_obj
+    type(c_ptr), value :: energy_spreads
+    type(lib_common_type), pointer :: w90_fptr
+    real(kind=c_double), pointer :: fvalues(:)
+    call c_f_pointer(w90_obj%caddr, w90_fptr)
+    call c_f_pointer(energy_spreads, fvalues, [w90_fptr%num_wann])
+    call w90_get_energy_spreads_f(w90_fptr, fvalues)
   end subroutine
 
   subroutine w90_get_nproj(w90_obj, n) bind(c)

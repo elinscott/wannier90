@@ -764,7 +764,8 @@ contains
 
     inquire (file=trim(seedname)//'.eig', exist=eig_found)
     if (.not. eig_found) then
-      call set_error_file(error, 'No '//trim(seedname)//'.eig file found. Needed for disentanglement', comm)
+      call set_error_file(error, 'No '//trim(seedname)//'.eig file found. Needed for disentanglement, interpolation &
+                          &and dlwf_gamma > 0', comm)
       return
     else
       open (newunit=eig_unit, file=trim(seedname)//'.eig', form='formatted', status='old', err=105)
@@ -1399,6 +1400,7 @@ contains
     call w90_readwrite_get_keyword(settings, 'dist_cutoff_mode', found, error, comm)
     call w90_readwrite_get_keyword(settings, 'dis_win_max', found, error, comm)
     call w90_readwrite_get_keyword(settings, 'dis_win_min', found, error, comm)
+    call w90_readwrite_get_keyword(settings, 'dlwf_gamma', found, error, comm)
     call w90_readwrite_get_keyword(settings, 'energy_unit', found, error, comm)
     call w90_readwrite_get_keyword(settings, 'fermi_energy', found, error, comm)
     call w90_readwrite_get_keyword(settings, 'fermi_energy_max', found, error, comm)

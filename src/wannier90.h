@@ -74,6 +74,8 @@ void w90_wannierise(w90_data w90_obj, int* ierr);
 
 void w90_get_centres(w90_data w90_obj, double* centres);
 void w90_get_spreads(w90_data w90_obj, double* spreads);
+void w90_get_energy_centres(w90_data w90_obj, double* energy_centres);
+void w90_get_energy_spreads(w90_data w90_obj, double* energy_spreads);
 
 #ifdef MPI
 #include <mpi.h>

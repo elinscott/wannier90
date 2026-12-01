@@ -286,6 +286,20 @@ contains
       call w90_readwrite_read_gamma_only(settings, gamma_only, num_kpts, error, comm)
       if (allocated(error)) return
 
+      ! options not implemented for dually localised WFs
+      if (wann_control%dlwf_gamma > 0.0_dp) then
+        if (gamma_only) then
+          call set_error_input(error, 'Error: dlwf_gamma > 0 is not implemented with gamma_only', comm)
+        else if (lsitesymmetry) then
+          call set_error_input(error, 'Error: dlwf_gamma > 0 is not implemented with site_symmetry', comm)
+        else if (wann_control%precond) then
+          call set_error_input(error, 'Error: dlwf_gamma > 0 is not implemented with precond', comm)
+        else if (wann_control%constrain%selective_loc) then
+          call set_error_input(error, 'Error: dlwf_gamma > 0 is not implemented with slwf_num < num_wann', comm)
+        end if
+        if (allocated(error)) return
+      end if
+
       call w90_wannier90_readwrite_read_post_proc(settings, cp_pp, calc_only_A, &
                                                   w90_calculation%postproc_setup, error, comm)
       if (allocated(error)) return
@@ -784,6 +798,15 @@ contains
         call set_error_input(error, 'Error: slwf_lambda  must be positive.', comm)
         return
       end if
+    end if
+
+    call w90_readwrite_get_keyword(settings, 'dlwf_gamma', found, error, comm, &
+                                   r_value=wann_control%dlwf_gamma)
+    if (allocated(error)) return
+
+    if (wann_control%dlwf_gamma < 0.0_dp .or. wann_control%dlwf_gamma >= 1.0_dp) then
+      call set_error_input(error, 'Error: dlwf_gamma must satisfy 0 <= dlwf_gamma < 1', comm)
+      return
     end if
   end subroutine w90_wannier90_readwrite_read_wannierise
 
@@ -2086,6 +2109,10 @@ contains
           wann_control%constrain%constrain, '|'
         write (stdout, '(1x,a46,8x,E10.3,13x,a1)') '|  Value of the Lagrange multiplier          :',&
              &wann_control%constrain%lambda, '|'
+      end if
+      if (wann_control%dlwf_gamma > 0.0_dp) then
+        write (stdout, '(1x,a46,8x,f10.5,13x,a1)') '|  Dually localised WFs: dlwf_gamma          :', &
+          wann_control%dlwf_gamma, '|'
       end if
       write (stdout, '(1x,a78)') '*----------------------------------------------------------------------------*'
       !

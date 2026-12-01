@@ -207,6 +207,10 @@ module w90_library
   !! get projection info (after interpreting projector specification strings)
   public :: w90_get_spreads
   !! get spreads
+  public :: w90_get_energy_centres
+  !! get energy centres (dually localised WFs)
+  public :: w90_get_energy_spreads
+  !! get energy spreads (dually localised WFs)
   public :: w90_get_nnkp
   !! get k' indexes for finite-difference scheme
   public :: w90_get_nn
@@ -408,6 +412,17 @@ contains
       return
     end if
     common_data%wannier_data%spreads = 0.0_dp
+
+    allocate (common_data%wannier_data%energy_centres(common_data%num_wann), &
+              common_data%wannier_data%energy_spreads(common_data%num_wann), stat=ierr)
+    if (ierr /= 0) then
+      call set_error_alloc(error, 'Error in allocating energy centres/spreads in w90_input_setopt() library call', &
+                           common_data%comm)
+      call prterr(error, ierr, istdout, istderr, common_data%comm)
+      return
+    end if
+    common_data%wannier_data%energy_centres = 0.0_dp
+    common_data%wannier_data%energy_spreads = 0.0_dp
 
     ! read all other variables; mostly simple variables can be set and/or reset
     call w90_wannier90_readwrite_read(common_data%settings, common_data%band_plot, &
@@ -720,6 +735,14 @@ contains
       call set_error_fatal(error, 'Error: m_matrix_local not set for call to w90_wannierise()', common_data%comm)
     else if (.not. associated(common_data%u_matrix)) then
       call set_error_fatal(error, 'Error: u_matrix not set for w90_wannierise()', common_data%comm)
+    else if (common_data%wann_control%dlwf_gamma > 0.0_dp .and. common_data%gamma_only) then
+      call set_error_fatal(error, 'Error: dlwf_gamma > 0 is not implemented with gamma_only', common_data%comm)
+    else if (common_data%wann_control%dlwf_gamma > 0.0_dp .and. .not. associated(common_data%eigval)) then
+      call set_error_fatal(error, 'Error: eigval not set for w90_wannierise() with dlwf_gamma > 0', common_data%comm)
+    else if (common_data%wann_control%dlwf_gamma > 0.0_dp .and. common_data%have_disentangled .and. &
+             .not. associated(common_data%u_matrix_opt)) then
+      call set_error_fatal(error, 'Error: u_matrix_opt not set for w90_wannierise() with dlwf_gamma > 0', &
+                           common_data%comm)
     end if
     if (allocated(error)) then
       call prterr(error, ierr, istdout, istderr, common_data%comm)
@@ -754,7 +777,9 @@ contains
                      common_data%num_kpts, common_data%num_proj, common_data%num_wann, &
                      common_data%optimisation, common_data%rpt_origin, common_data%band_plot%mode, &
                      common_data%tran%mode, common_data%lsitesymmetry, istdout, common_data%timer, &
-                     common_data%dist_kpoints, error, common_data%comm)
+                     common_data%dist_kpoints, common_data%eigval, common_data%u_matrix_opt, &
+                     common_data%dis_manifold, common_data%have_disentangled, error, &
+                     common_data%comm)
     end if
     if (allocated(error)) then
       call prterr(error, ierr, istdout, istderr, common_data%comm)
@@ -1011,6 +1036,32 @@ contains
 
     spreads = common_data%wannier_data%spreads
   end subroutine w90_get_spreads
+
+  subroutine w90_get_energy_centres(common_data, energy_centres)
+    !! probes w90 library for (current) energy centres <h>_n (eV) of dually localised WFs;
+    !! zero unless dlwf_gamma > 0
+    implicit none
+
+    real(kind=dp), intent(out) :: energy_centres(:)
+    !! must be allocated with size >= n_wannier
+    type(lib_common_type), intent(in) :: common_data
+    !! library data object
+
+    energy_centres = common_data%wannier_data%energy_centres
+  end subroutine w90_get_energy_centres
+
+  subroutine w90_get_energy_spreads(common_data, energy_spreads)
+    !! probes w90 library for (current) energy spreads <h^2>_n - <h>_n^2 (eV^2) of dually
+    !! localised WFs; zero unless dlwf_gamma > 0
+    implicit none
+
+    real(kind=dp), intent(out) :: energy_spreads(:)
+    !! must be allocated with size >= n_wannier
+    type(lib_common_type), intent(in) :: common_data
+    !! library data object
+
+    energy_spreads = common_data%wannier_data%energy_spreads
+  end subroutine w90_get_energy_spreads
 
   subroutine w90_get_num_excl_bands(common_data, num_excl_bands)
     implicit none

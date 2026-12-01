@@ -166,6 +166,17 @@ contains
       return
     end if
     common_data%wannier_data%spreads = 0.0_dp
+    allocate (common_data%wannier_data%energy_centres(common_data%num_wann), &
+              common_data%wannier_data%energy_spreads(common_data%num_wann), stat=ierr)
+    if (ierr /= 0) then
+      call set_error_alloc(error, &
+                           'Error in allocating energy centres/spreads in input_reader_special() call', &
+                           common_data%comm)
+      call prterr(error, ierr, istdout, istderr, common_data%comm)
+      return
+    end if
+    common_data%wannier_data%energy_centres = 0.0_dp
+    common_data%wannier_data%energy_spreads = 0.0_dp
 
     ! remove any remaining acceptable keywords; anything that remains is an input error
     call w90_readwrite_clean_infile(common_data%settings, istdout, seedname, error, common_data%comm)
