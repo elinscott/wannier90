@@ -741,6 +741,16 @@
     <required>False</required>
   </parameter>
   <parameter tool="w90">
+    <name>dlwf_gamma</name>
+    <type>R</type>
+    <description>Mixing of the energy spread into the spread functional for dually localised WFs</description>
+    <groups>
+      <group>wannierise</group>
+    </groups>
+    <default>0.0</default>
+    <required>False</required>
+  </parameter>
+  <parameter tool="w90">
     <name>slwf_centres</name>
     <types>
       <type>I</type>

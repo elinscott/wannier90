@@ -1013,6 +1013,39 @@ end slwf_centres
     as the centres given in the corresponding rows of the `projections`
     block.
 
+### `real(kind=dp) :: dlwf_gamma`
+
+Mixing parameter $\gamma$, with $0 \le \gamma < 1$, of the dually
+localised Wannier function functional
+$F = (1-\gamma)\,\Omega + \gamma\,\Xi$, where $\Omega$ is the spread
+in Å$^2$ and $\Xi$ the energy spread in eV$^2$ [@mahler-prb25]; see the
+[methodology](methodology.md#dually-localised-wannier-functions) for the
+definition and for the relation to the LOSC parameters. The value used
+in Ref. [@mahler-prb25] is `dlwf_gamma = 0.47714`.
+
+When `dlwf_gamma` $> 0$:
+
+- `seedname.eig` is required.
+- For each WF the output also lists the energy centre
+  $\bar{\varepsilon}_n$ (eV) and the energy spread
+  $\langle h^2\rangle_n - \bar{\varepsilon}_n^2$ (eV$^2$). An `ESPRD`
+  line gives $\Omega$, $\Xi$ and $F$ at each printed iteration, and the
+  final summary adds `Omega E` ($\Xi$) and `Omega DLWF` ($F$) after
+  `Omega Total`, which remains the spatial spread $\Omega$.
+- The minimised quantity is $F$: the iteration column and the
+  convergence test (`conv_tol`) refer to $F$. $F$ is defined in Å$^2$
+  and eV$^2$; with `length_unit = bohr` the printed values of $F$ are
+  multiplied by the Å-to-bohr conversion squared, like the spatial
+  spreads.
+- `gamma_only`, `site_symmetry`, `precond` and selective localisation
+  (`slwf_num` < `num_wann`) are not implemented and stop with an input
+  error.
+- Convergence is slower than for MLWFs, and different starting points or
+  trial steps can end in different local minima. If the minimisation
+  oscillates without converging, a smaller `trial_step` can help.
+
+The default is `0.0` (MLWFs).
+
 ## Post-Processing
 
 Capabilities:

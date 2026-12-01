@@ -163,3 +163,89 @@ between states). In order to preserve exactly the properties of a system
 in a given energy range (e.g., around the Fermi level) we introduce a
 second energy window. States lying within this inner, or "frozen",
 energy window are included unchanged in the optimal subspace.
+
+## Dually Localised Wannier Functions
+
+Setting `dlwf_gamma` $= \gamma > 0$ replaces the spread by a functional
+that also penalises the spread of each Wannier function in energy,
+giving Wannier functions localised both in space and in energy (dually
+localised Wannier functions, DLWFs) [@mahler-prb25]:
+
+$$
+\begin{equation}
+F = (1-\gamma)\,\Omega + \gamma\,\Xi, \qquad
+\Xi = \sum_n \left[ \langle w_{n\mathbf{0}}|\hat{h}^2|w_{n\mathbf{0}}\rangle
+- \langle w_{n\mathbf{0}}|\hat{h}|w_{n\mathbf{0}}\rangle^2 \right],
+\end{equation}
+$$
+
+with $\Omega$ in Å$^2$ and $\Xi$ in eV$^2$, added without a conversion
+constant as in Ref. [@mahler-prb25]. $\gamma = 0$ gives MLWFs. The
+Hamiltonian $\hat{h}$ is restricted to the space spanned by the Wannier
+functions: its matrix at each k-point is
+$H^{(\mathbf{k})} = \mathbf{U}^{(\mathbf{k})\dagger}
+\mathbf{H}_0^{(\mathbf{k})} \mathbf{U}^{(\mathbf{k})}$, where
+$\mathbf{H}_0^{(\mathbf{k})}$ is diagonal with the eigenvalues of
+`seedname.eig` or, after disentanglement, the outer-window eigenvalues
+rotated by $\mathbf{U}^{\mathrm{dis}(\mathbf{k})}$. Then
+
+$$
+\begin{equation}
+\bar{\varepsilon}_n = \frac{1}{N}\sum_{\mathbf{k}} H^{(\mathbf{k})}_{nn},
+\qquad
+\Xi = \frac{1}{N}\sum_{\mathbf{k}} \mathrm{Tr}\,[\mathbf{H}_0^{(\mathbf{k})}]^2
+- \sum_n \bar{\varepsilon}_n^2 ,
+\end{equation}
+$$
+
+so that, like $\Omega$, $\Xi$ splits into a gauge-invariant part and a
+part $-\sum_n \bar{\varepsilon}_n^2$ that is minimised. The energy
+centres $\bar{\varepsilon}_n$ equal the diagonal elements
+$H_{nn}(\mathbf{R}=\mathbf{0})$ of the Wannier-gauge Hamiltonian. For
+$\mathbf{U}^{(\mathbf{k})} \to \mathbf{U}^{(\mathbf{k})}
+(1 + \mathrm{d}\mathbf{W}^{(\mathbf{k})})$ with antihermitian
+$\mathrm{d}\mathbf{W}^{(\mathbf{k})}$,
+$\mathrm{d}\Xi = -\sum_{\mathbf{k}} \mathrm{Re}\,\mathrm{Tr}\,
+[\mathbf{G}^{(\mathbf{k})\dagger}\, \mathrm{d}\mathbf{W}^{(\mathbf{k})}]$
+with (Eq. 22 of Ref. [@mahler-prb25])
+
+$$
+\begin{equation}
+G^{(\mathbf{k})}_{mn} = -\frac{2}{N}\left(\bar{\varepsilon}_m -
+\bar{\varepsilon}_n\right) H^{(\mathbf{k})}_{mn} ,
+\end{equation}
+$$
+
+the same convention as for the gradient of $\Omega$, with which it is
+combined with the weights $1-\gamma$ and $\gamma$. The sign and
+normalisation are checked against finite differences by the test
+`testw90_dlwf_gradient`.
+
+The same minimisers follow from a single weight,
+$\Omega + \lambda\,\Xi$ with $\lambda = \gamma/(1-\gamma)$
+Å$^2$/eV$^2$ ($\lambda = 0.9126$ for $\gamma = 0.47714$). The
+orbitalets of the localized orbital scaling correction (LOSC2)
+[@su-jpcl20] minimise $(1-\gamma')\,\Omega + \gamma' C\,\Xi$ in
+atomic units, with $C = 1000$ bohr$^2$/Ha$^2$; converted to Å and eV
+this is
+
+$$
+\begin{equation}
+\frac{\gamma}{1-\gamma} = \frac{\gamma'\,C}{1-\gamma'}
+\left(\frac{a_0}{E_{\rm h}}\right)^2 , \qquad
+\frac{a_0}{E_{\rm h}} = 0.0194469~\text{Å/eV},
+\end{equation}
+$$
+
+The value $\gamma = 0.47714$ used for DLWFs in
+Refs. [@mahler-prb25; @mahler-prb22] corresponds to $\gamma' = 0.707$
+(derived here by inverting the conversion, not taken from
+Ref. [@su-jpcl20]). For $\gamma \to 1$ with a single
+k-point and no disentanglement the DLWFs tend to the Kohn-Sham states.
+
+The original implementation of DLWFs, on which this one is based, was
+written by Aaron Mahler in the group of Weitao Yang
+(github.com/mtesseracted/wannier90, branch `costSE`). Ref. [@mahler-prb25]
+minimises $F$ with Polak-Ribière conjugate gradients and a tuned step
+length; here the standard `wannier90` minimiser is used, so converged
+DLWFs should agree but the number of iterations differs.
