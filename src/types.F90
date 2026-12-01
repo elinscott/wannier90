@@ -120,6 +120,10 @@ module w90_types
     ! Wannier centres and spreads
     real(kind=dp), allocatable :: centres(:, :)
     real(kind=dp), allocatable :: spreads(:)
+    ! dually localised Wannier functions: energy centres (eV) and energy spreads (eV^2),
+    ! set only when dlwf_gamma > 0
+    real(kind=dp), allocatable :: energy_centres(:)
+    real(kind=dp), allocatable :: energy_spreads(:)
     ! REVIEW_2021-07-22: Do we want to expose other related variables such as the decomposition
     ! REVIEW_2021-07-22: of the spread, matrix elements of r and r^2, etc. (TO FINISH)
   end type wannier_data_type

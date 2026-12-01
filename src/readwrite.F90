@@ -1415,7 +1415,7 @@ contains
                                                   'dis_froz_max', 'dis_froz_min', 'dis_froz_proj', 'dis_proj_min', 'dis_proj_max', &
                                                   'dis_proj_auto', 'dis_proj_auto_num_classes', 'dis_mix_ratio', 'dis_num_iter', &
                                                   'dis_spheres_first_wann', 'dis_spheres_num', 'dist_cutoff', 'dist_cutoff_hc', &
-                                                  'dist_cutoff_mode', 'dis_win_max', 'dis_win_min', 'fermi_energy', &
+                                                  'dist_cutoff_mode', 'dis_win_max', 'dis_win_min', 'dlwf_gamma', 'fermi_energy', &
                                           'fermi_energy_max', 'fermi_energy_min', 'fermi_energy_step', 'fermi_surface_num_points', &
                                                   'fermi_surface_plot_format', 'fermi_surface_plot', 'fixed_step', 'gamma_only', &
                                        'guiding_centres', 'higher_order_n', 'higher_order_nearest_shells', 'hr_cutoff', 'hr_plot', &

@@ -53,6 +53,8 @@ module w90_wannierise_mod
     real(kind=dp) :: om_tot !! Total
     real(kind=dp) :: om_iod !! Combined I-OD term for selective localization
     real(kind=dp) :: om_nu  !! Lagrange multiplier term due to constrained centres
+    real(kind=dp) :: om_r = 0.0_dp !! Spatial spread (dually localised WFs; om_tot is then (1-gamma)*om_r + gamma*om_e)
+    real(kind=dp) :: om_e = 0.0_dp !! Energy spread (eV^2) of dually localised WFs
   end type localisation_vars_type
 
 contains
@@ -63,7 +65,8 @@ contains
                        m_matrix_loc, u_matrix, real_lattice, wannier_centres_translated, irvec, &
                        mp_grid, ndegen, nrpts, num_kpts, num_proj, num_wann, optimisation, &
                        rpt_origin, bands_plot_mode, transport_mode, lsitesymmetry, stdout, &
-                       timer, dist_k, error, comm)
+                       timer, dist_k, eigval, u_matrix_opt, dis_manifold, have_disentangled, &
+                       error, comm)
     !================================================!
     !
     !! Calculate the Unitary Rotations to give Maximally Localised Wannier Functions
@@ -74,7 +77,7 @@ contains
     use w90_wannier90_types, only: wann_control_type, w90_calculation_type, wann_omega_type, &
                                    sitesym_type, ham_logical_type
     use w90_types, only: kmesh_info_type, print_output_type, wannier_data_type, ws_region_type, &
-                         timer_list_type
+                         timer_list_type, dis_manifold_type
     use w90_utility, only: utility_frac_to_cart, utility_zgemm
     use w90_sitesym, only: sitesym_symmetrize_gradient
     use w90_comms, only: mpisize, mpirank, comms_allreduce, w90_comm_type
@@ -120,6 +123,12 @@ contains
 
     logical, intent(in) :: lsitesymmetry
 
+    ! needed only for dually localised WFs (wann_control%dlwf_gamma > 0)
+    real(kind=dp), pointer, intent(in) :: eigval(:, :) ! (num_bands, num_kpts)
+    complex(kind=dp), pointer, intent(in) :: u_matrix_opt(:, :, :) ! (num_bands, num_wann, num_kpts)
+    type(dis_manifold_type), intent(in) :: dis_manifold
+    logical, intent(in) :: have_disentangled
+
     character(len=*), intent(in) :: bands_plot_mode
     character(len=*), intent(in) :: transport_mode
 
@@ -134,6 +143,10 @@ contains
     real(kind=dp), allocatable :: ln_tmp_loc(:, :, :)
     real(kind=dp), allocatable :: sheet(:, :, :)
     real(kind=dp), allocatable :: rave(:, :), r2ave(:), rave2(:)
+    ! dually localised WFs: energy centres <h>_n, second moments <h^2>_n, local H0(k)
+    real(kind=dp), allocatable :: eave(:), e2ave(:)
+    complex(kind=dp), allocatable :: ham0_loc(:, :, :), htil_loc(:, :, :)
+    logical :: ldlwf
     ! guiding centres
     real(kind=dp), allocatable :: rguide(:, :)
 
@@ -354,6 +367,18 @@ contains
       u_matrix_loc(:, :, nkp_loc) = u_matrix(:, :, nkp)
     end do
 
+    ldlwf = (wann_control%dlwf_gamma > 0.0_dp)
+    if (ldlwf) then
+      allocate (eave(num_wann), e2ave(num_wann), ham0_loc(num_wann, num_wann, nkrank), &
+                htil_loc(num_wann, num_wann, nkrank), stat=ierr)
+      if (ierr /= 0) then
+        call set_error_alloc(error, 'Error in allocating DLWF arrays in wann_main', comm)
+        return
+      end if
+      call wann_dlwf_ham0(ham0_loc, eigval, u_matrix_opt, dis_manifold, have_disentangled, &
+                          num_wann, nkrank, global_k)
+    end if
+
     allocate (cdq_loc(num_wann, num_wann, nkrank), stat=ierr)
     if (ierr /= 0) then
       call set_error_alloc(error, 'Error in allocating cdq_loc in wann_main', comm)
@@ -459,6 +484,11 @@ contains
                     omega%invariant, ln_tmp_loc, m_matrix_loc, lambda_loc, first_pass, timer, &
                     nkrank, global_k, error, comm)
     if (allocated(error)) return
+    if (ldlwf) then
+      call wann_omega_energy(ham0_loc, u_matrix_loc, htil_loc, eave, e2ave, wann_spread, &
+                             wann_control%dlwf_gamma, num_wann, num_kpts, nkrank, error, comm)
+      if (allocated(error)) return
+    end if
 
     ! public variables
     if (.not. wann_control%constrain%selective_loc) then
@@ -470,10 +500,15 @@ contains
       ! omega_invariant = wann_spread%om_iod
       ! omega_tilde = wann_spread%om_d + wann_spread%om_nu
     end if
+    omega%spatial = wann_spread%om_r
 
     ! public arrays of Wannier centres and spreads
     wannier_data%centres = rave
     wannier_data%spreads = r2ave - rave2
+    if (ldlwf) then
+      wannier_data%energy_centres = eave
+      wannier_data%energy_spreads = e2ave - eave**2
+    end if
 
     if (wann_control%lfixstep) lquad = .false.
 
@@ -491,6 +526,7 @@ contains
       end do
       write (stdout, 1001) (sum(rave(ind, :))*print_output%lenconfac, ind=1, 3), &
         (sum(r2ave) - sum(rave2))*print_output%lenconfac**2
+      if (ldlwf) call wann_write_energy_spreads(eave, e2ave, num_wann, stdout)
       write (stdout, *)
       if (wann_control%constrain%selective_loc .and. wann_control%constrain%constrain) then
         write (stdout, '(1x,i6,2x,E12.3,2x,F15.10,2x,F18.10,3x,F8.2,2x,a)') iter, &
@@ -521,6 +557,8 @@ contains
           'O_D=', wann_spread%om_d*print_output%lenconfac**2, ' O_OD=', &
           wann_spread%om_od*print_output%lenconfac**2, &
           ' O_TOT=', wann_spread%om_tot*print_output%lenconfac**2, ' <-- SPRD'
+        if (ldlwf) write (stdout, '(8x,a,F15.7,a,F15.7,22x,a)') &
+          'O_R=', wann_spread%om_r*print_output%lenconfac**2, '  O_E=', wann_spread%om_e, ' <-- ESPR'
         write (stdout, '(1x,a78)') repeat('-', 78)
       end if
     end if
@@ -576,6 +614,12 @@ contains
                          print_output%iprint)
         if (allocated(error)) return
 
+      end if
+
+      ! dually localised WFs (site symmetry and preconditioning are excluded on input)
+      if (ldlwf) then
+        call wann_domega_energy(htil_loc, eave, cdodq_loc, wann_control%dlwf_gamma, num_wann, &
+                                num_kpts, nkrank)
       end if
 
       if (lprint .and. print_output%iprint > 2) &
@@ -647,6 +691,11 @@ contains
                         omega%invariant, ln_tmp_loc, m_matrix_loc, lambda_loc, first_pass, timer, &
                         nkrank, global_k, error, comm)
         if (allocated(error)) return
+        if (ldlwf) then
+          call wann_omega_energy(ham0_loc, u_matrix_loc, htil_loc, eave, e2ave, trial_spread, &
+                                 wann_control%dlwf_gamma, num_wann, num_kpts, nkrank, error, comm)
+          if (allocated(error)) return
+        end if
 
         ! Calculate optimal step (alphamin)
         call internal_optimal_step(wann_spread, trial_spread, doda0, alphamin, falphamin, lquad, &
@@ -710,6 +759,11 @@ contains
                         omega%invariant, ln_tmp_loc, m_matrix_loc, lambda_loc, first_pass, timer, &
                         nkrank, global_k, error, comm)
         if (allocated(error)) return
+        if (ldlwf) then
+          call wann_omega_energy(ham0_loc, u_matrix_loc, htil_loc, eave, e2ave, wann_spread, &
+                                 wann_control%dlwf_gamma, num_wann, num_kpts, nkrank, error, comm)
+          if (allocated(error)) return
+        end if
 
         ! parabolic line search was unsuccessful, use trial step already taken
       else
@@ -727,6 +781,7 @@ contains
         end do
         write (stdout, 1001) (sum(rave(ind, :))*print_output%lenconfac, ind=1, 3), &
           (sum(r2ave) - sum(rave2))*print_output%lenconfac**2
+        if (ldlwf) call wann_write_energy_spreads(eave, e2ave, num_wann, stdout)
         write (stdout, *)
         if (wann_control%constrain%selective_loc .and. wann_control%constrain%constrain) then
           write (stdout, '(1x,i6,2x,E12.3,2x,F15.10,2x,F18.10,3x,F8.2,2x,a)') &
@@ -766,6 +821,8 @@ contains
             'O_D=', wann_spread%om_d*print_output%lenconfac**2, &
             ' O_OD=', wann_spread%om_od*print_output%lenconfac**2, &
             ' O_TOT=', wann_spread%om_tot*print_output%lenconfac**2, ' <-- SPRD'
+          if (ldlwf) write (stdout, '(8x,a,F15.7,a,F15.7,22x,a)') &
+            'O_R=', wann_spread%om_r*print_output%lenconfac**2, '  O_E=', wann_spread%om_e, ' <-- ESPR'
           write (stdout, '(1x,a,E15.7,a,E15.7,a,E15.7,a)') &
             'Delta: O_D=', (wann_spread%om_d - old_spread%om_d)*print_output%lenconfac**2, &
             ' O_OD=', (wann_spread%om_od - old_spread%om_od)*print_output%lenconfac**2, &
@@ -777,6 +834,10 @@ contains
       ! Public array of Wannier centres and spreads
       wannier_data%centres = rave
       wannier_data%spreads = r2ave - rave2
+      if (ldlwf) then
+        wannier_data%energy_centres = eave
+        wannier_data%energy_spreads = e2ave - eave**2
+      end if
 
       ! Public variables
       if (.not. wann_control%constrain%selective_loc) then
@@ -786,6 +847,7 @@ contains
         omega%total = wann_spread%om_tot
         !omega_tilde = wann_spread%om_d + wann_spread%om_nu
       end if
+      omega%spatial = wann_spread%om_r
 
 !JJ      if (ldump) then
 !JJ        ! Before calling w90_wannier90_readwrite_write_chkpt, I need to gather on the root node
@@ -861,6 +923,7 @@ contains
       end do
       write (stdout, 1001) (sum(rave(ind, :))*print_output%lenconfac, ind=1, 3), &
         (sum(r2ave) - sum(rave2))*print_output%lenconfac**2
+      if (ldlwf) call wann_write_energy_spreads(eave, e2ave, num_wann, stdout)
       write (stdout, *)
       if (wann_control%constrain%selective_loc .and. wann_control%constrain%constrain) then
         write (stdout, '(3x,a21,a,f15.9)') '     Spreads ('//trim(print_output%length_unit)//'^2)', &
@@ -891,6 +954,12 @@ contains
           wann_spread%om_d*print_output%lenconfac**2
         write (stdout, '(3x,a,f15.9)') '                            Omega OD     = ', &
           wann_spread%om_od*print_output%lenconfac**2
+        if (ldlwf) then
+          write (stdout, '(1x,a23,a,f15.9)') 'Spatial spread ('//trim(print_output%length_unit)//'^2)', &
+            '       Omega R      = ', wann_spread%om_r*print_output%lenconfac**2
+          write (stdout, '(3x,a21,a,f15.9)') 'Energy spread (eV^2)', &
+            '       Omega E      = ', wann_spread%om_e
+        end if
         write (stdout, '(3x,a21,a,f15.9)') 'Final Spread ('//trim(print_output%length_unit)//'^2)', &
           '       Omega Total  = ', wann_spread%om_tot*print_output%lenconfac**2
         write (stdout, '(1x,a78)') repeat('-', 78)
@@ -1064,6 +1133,13 @@ contains
     if (ierr /= 0) then
       call set_error_dealloc(error, 'Error deallocating history in wann_main', comm)
       return
+    end if
+    if (ldlwf) then
+      deallocate (eave, e2ave, ham0_loc, htil_loc, stat=ierr)
+      if (ierr /= 0) then
+        call set_error_dealloc(error, 'Error deallocating DLWF arrays in wann_main', comm)
+        return
+      end if
     end if
 
     if (print_output%timing_level > 0 .and. print_output%iprint > 0) then
@@ -2300,6 +2376,7 @@ contains
 
       wann_spread%om_tot = wann_spread%om_i + wann_spread%om_d + wann_spread%om_od
     end if
+    wann_spread%om_r = wann_spread%om_tot ! spatial spread; om_tot is extended by wann_omega_energy
 
     if (print_output%timing_level > 1 .and. print_output%iprint > 0) call io_stopwatch_stop('wann: omega', timer)
     return
@@ -2689,6 +2766,194 @@ contains
   end subroutine wann_domega
 
   !================================================!
+  subroutine wann_dlwf_ham0(ham0_loc, eigval, u_matrix_opt, dis_manifold, have_disentangled, &
+                            num_wann, nkrank, global_k)
+    !================================================!
+    !
+    !! Hamiltonian H0(k) in the basis on which u_matrix acts, for the
+    !! k-points held by this rank.
+    !! Without disentanglement H0(k) = diag(eigval(1:num_wann, k)); after
+    !! disentanglement H0(k) = Uopt(k)^dag diag(eps_win(k)) Uopt(k), where
+    !! eps_win are the eigenvalues inside the outer window, ordered as the rows
+    !! of u_matrix_opt (as in hamiltonian_get_hr). The full matrix is kept, so
+    !! no assumption is made that Uopt diagonalises the subspace Hamiltonian.
+    !
+    !================================================!
+    use w90_constants, only: cmplx_0
+    use w90_types, only: dis_manifold_type
+
+    implicit none
+
+    ! arguments
+    complex(kind=dp), intent(out) :: ham0_loc(:, :, :) ! (num_wann, num_wann, nkrank)
+    real(kind=dp), pointer, intent(in) :: eigval(:, :)
+    complex(kind=dp), pointer, intent(in) :: u_matrix_opt(:, :, :)
+    type(dis_manifold_type), intent(in) :: dis_manifold
+    logical, intent(in) :: have_disentangled
+    integer, intent(in) :: num_wann, nkrank, global_k(:)
+
+    ! local variables
+    real(kind=dp), allocatable :: eig_win(:)
+    integer :: nkp, nkp_loc, i, nwin
+
+    ham0_loc = cmplx_0
+    do nkp_loc = 1, nkrank
+      nkp = global_k(nkp_loc)
+      if (have_disentangled) then
+        eig_win = pack(eigval(:, nkp), dis_manifold%lwindow(:, nkp))
+        nwin = size(eig_win)
+        ham0_loc(:, :, nkp_loc) = matmul(conjg(transpose(u_matrix_opt(1:nwin, :, nkp))), &
+                                         spread(eig_win, 2, num_wann)*u_matrix_opt(1:nwin, :, nkp))
+      else
+        do i = 1, num_wann
+          ham0_loc(i, i, nkp_loc) = eigval(i, nkp)
+        end do
+      end if
+    end do
+
+  end subroutine wann_dlwf_ham0
+
+  !================================================!
+  subroutine wann_omega_energy(ham0_loc, u_matrix_loc, htil_loc, eave, e2ave, wann_spread, &
+                               dlwf_gamma, num_wann, num_kpts, nkrank, error, comm)
+    !================================================!
+    !
+    !! Energy spread of the Wannier functions, the energy part of the dually
+    !! localised Wannier function (DLWF) functional
+    !!   F = (1 - gamma)*Omega + gamma*Omega_E   (Ang^2 and eV^2)
+    !! of Mahler, Williams, Su and Yang, Phys. Rev. B 112, 075137 (2025),
+    !! eqs. 16-17, after the original implementation by A. Mahler:
+    !!
+    !!   Htilde(k) = U^dag H0 U                      (kept in htil_loc for the gradient)
+    !!   <h>_n     = (1/N) sum_k Htilde_nn(k)        energy centre of WF n
+    !!   <h^2>_n   = (1/N) sum_k [U^dag H0^2 U]_nn(k)
+    !!   Omega_E   = sum_n ( <h^2>_n - <h>_n^2 )
+    !!
+    !! Sets wann_spread%om_e and replaces wann_spread%om_tot by the minimised
+    !! functional (1 - gamma)*om_r + gamma*om_e, with om_r the spatial spread
+    !! from wann_omega.
+    !
+    !================================================!
+    use w90_comms, only: comms_allreduce, w90_comm_type
+    use w90_constants, only: cmplx_0, cmplx_1
+
+    implicit none
+
+    ! arguments
+    complex(kind=dp), intent(in) :: ham0_loc(:, :, :)
+    complex(kind=dp), intent(in) :: u_matrix_loc(:, :, :)
+    complex(kind=dp), intent(out) :: htil_loc(:, :, :)
+    real(kind=dp), intent(out) :: eave(:), e2ave(:)
+    type(localisation_vars_type), intent(inout) :: wann_spread
+    real(kind=dp), intent(in) :: dlwf_gamma
+    integer, intent(in) :: num_wann, num_kpts, nkrank
+    type(w90_error_type), allocatable, intent(out) :: error
+    type(w90_comm_type), intent(in) :: comm
+
+    ! local variables
+    complex(kind=dp), allocatable :: hu(:, :)
+    integer :: nkp_loc, n, ierr
+
+    allocate (hu(num_wann, num_wann), stat=ierr)
+    if (ierr /= 0) then
+      call set_error_alloc(error, 'Error in allocating hu in wann_omega_energy', comm)
+      return
+    end if
+
+    eave = 0.0_dp
+    e2ave = 0.0_dp
+    do nkp_loc = 1, nkrank
+      call zgemm('N', 'N', num_wann, num_wann, num_wann, cmplx_1, ham0_loc(:, :, nkp_loc), &
+                 num_wann, u_matrix_loc(:, :, nkp_loc), num_wann, cmplx_0, hu, num_wann)
+      call zgemm('C', 'N', num_wann, num_wann, num_wann, cmplx_1, u_matrix_loc(:, :, nkp_loc), &
+                 num_wann, hu, num_wann, cmplx_0, htil_loc(:, :, nkp_loc), num_wann)
+      do n = 1, num_wann
+        eave(n) = eave(n) + real(htil_loc(n, n, nkp_loc), dp)
+        e2ave(n) = e2ave(n) + sum(abs(hu(:, n))**2)
+      end do
+    end do
+    call comms_allreduce(eave(1), num_wann, 'SUM', error, comm)
+    if (allocated(error)) return
+    call comms_allreduce(e2ave(1), num_wann, 'SUM', error, comm)
+    if (allocated(error)) return
+    eave = eave/real(num_kpts, dp)
+    e2ave = e2ave/real(num_kpts, dp)
+
+    wann_spread%om_e = sum(e2ave - eave**2)
+    wann_spread%om_tot = (1.0_dp - dlwf_gamma)*wann_spread%om_r + dlwf_gamma*wann_spread%om_e
+
+    deallocate (hu, stat=ierr)
+    if (ierr /= 0) then
+      call set_error_dealloc(error, 'Error in deallocating hu in wann_omega_energy', comm)
+      return
+    end if
+
+  end subroutine wann_omega_energy
+
+  !================================================!
+  subroutine wann_domega_energy(htil_loc, eave, cdodq_loc, dlwf_gamma, num_wann, num_kpts, nkrank)
+    !================================================!
+    !
+    !! Mix the gradient of the energy spread into the spatial gradient:
+    !! cdodq_loc <- (1 - dlwf_gamma)*cdodq_loc + dlwf_gamma*G, with G in the
+    !! convention of wann_domega (ref. in wann_omega_energy, eq. 22):
+    !!
+    !!   G_mn(k) = -(2/N) ( <h>_m - <h>_n ) Htilde_mn(k)
+    !!
+    !! htil_loc and eave are those of the last wann_omega_energy call, which
+    !! is at the current U.
+    !
+    !================================================!
+    implicit none
+
+    ! arguments
+    complex(kind=dp), intent(in) :: htil_loc(:, :, :)
+    real(kind=dp), intent(in) :: eave(:)
+    complex(kind=dp), intent(inout) :: cdodq_loc(:, :, :)
+    real(kind=dp), intent(in) :: dlwf_gamma
+    integer, intent(in) :: num_wann, num_kpts, nkrank
+
+    ! local variables
+    real(kind=dp) :: fac
+    integer :: nkp_loc, m, n
+
+    fac = -2.0_dp*dlwf_gamma/real(num_kpts, dp)
+    do nkp_loc = 1, nkrank
+      do n = 1, num_wann
+        do m = 1, num_wann
+          cdodq_loc(m, n, nkp_loc) = (1.0_dp - dlwf_gamma)*cdodq_loc(m, n, nkp_loc) &
+                                     + fac*(eave(m) - eave(n))*htil_loc(m, n, nkp_loc)
+        end do
+      end do
+    end do
+
+  end subroutine wann_domega_energy
+
+  !================================================!
+  subroutine wann_write_energy_spreads(eave, e2ave, num_wann, stdout)
+    !================================================!
+    !
+    !! Print the energy centre <h>_n (eV) and energy spread <h^2>_n - <h>_n^2
+    !! (eV^2) of each Wannier function, and their sums
+    !
+    !================================================!
+    implicit none
+
+    real(kind=dp), intent(in) :: eave(:), e2ave(:)
+    integer, intent(in) :: num_wann, stdout
+    integer :: iw
+
+    do iw = 1, num_wann
+      write (stdout, 1002) iw, eave(iw), e2ave(iw) - eave(iw)**2
+    end do
+    write (stdout, 1003) sum(eave), sum(e2ave - eave**2)
+
+1002 format(2x, 'WF energy centre and spread', i5, 2x, '(', f12.6, ' )', f15.8)
+1003 format(2x, 'Sum of energy centres and spreads', 1x, '(', f12.6, ' )', f15.8)
+
+  end subroutine wann_write_energy_spreads
+
+  !================================================!
   subroutine wann_spread_copy(orig, copy)
     !================================================!
     !
@@ -2703,6 +2968,8 @@ contains
     copy%om_d = orig%om_d
     copy%om_od = orig%om_od
     copy%om_tot = orig%om_tot
+    copy%om_r = orig%om_r
+    copy%om_e = orig%om_e
     copy%om_iod = orig%om_iod
     copy%om_nu = orig%om_nu
 
@@ -3017,6 +3284,7 @@ contains
     omega%total = wann_spread%om_tot
     omega%invariant = wann_spread%om_i
     omega%tilde = wann_spread%om_d + wann_spread%om_od
+    omega%spatial = wann_spread%om_tot ! gamma_only: no energy term
 
     ! Public array of Wannier centres and spreads
     wannier_data%centres = rave
@@ -3119,6 +3387,7 @@ contains
       ! Public variables
       omega%total = wann_spread%om_tot
       omega%tilde = wann_spread%om_d + wann_spread%om_od
+      omega%spatial = wann_spread%om_tot ! gamma_only: no energy term
 
 ! (Jerome Jackson) Removing checkpoint from WF optimisation loop because benefit is limited
 !      if (ldump) then

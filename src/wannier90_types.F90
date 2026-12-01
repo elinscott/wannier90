@@ -208,6 +208,9 @@ module w90_wannier90_types
     real(kind=dp) :: conv_noise_amp = -1.0_dp
     integer :: conv_noise_num = 3
     type(wann_slwf_type) :: constrain
+    ! dually localised Wannier functions
+    real(kind=dp) :: dlwf_gamma = 0.0_dp
+    !! Mixing gamma of the dually localised WF functional (1-gamma)*Omega + gamma*Omega_E
   end type wann_control_type
 
   type wann_omega_type
@@ -219,7 +222,11 @@ module w90_wannier90_types
     !==================================================
     real(kind=dp) :: invariant = -999.0_dp !wannierise, disentangle and chk2chk
     real(kind=dp) :: total = -999.0_dp
+    !! minimised functional: the total spread, or (1-dlwf_gamma)*spatial + dlwf_gamma*Omega_E
+    !! for dually localised WFs
     real(kind=dp) :: tilde = -999.0_dp
+    real(kind=dp) :: spatial = -999.0_dp
+    !! total spatial spread (equal to total unless dlwf_gamma > 0)
   end type wann_omega_type
 
   ! REVIEW_2021-08-09: We are thinking that this functionality should be probably moved to postw90 at some point.
