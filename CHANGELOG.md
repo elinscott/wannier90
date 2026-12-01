@@ -1,5 +1,11 @@
 # CHANGELOG of Wannier90
 
+## Unreleased
+
+### New features
+
+- Dually localised Wannier functions (Mahler et al., Phys. Rev. B 112, 075137 (2025)), based on the implementation by A. Mahler: energy-spread term in the wannierisation functional (`dlwf_gamma`)
+
 ## v4.0.4 (24 November 2026)
 
 ### Various improvements and bugfixes

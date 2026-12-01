@@ -1032,6 +1032,20 @@ end slwf_centres
     as the centres given in the corresponding rows of the `projections`
     block.
 
+### `real(kind=dp) :: dlwf_gamma`
+
+If `dlwf_gamma` $> 0$, dually localised Wannier functions
+[@mahler-prb25] are obtained by minimising
+$F = (1-\gamma)\,\Omega + \gamma\,\Xi$, where $\Omega$ is the spread
+(Å$^2$) and $\Xi$ is the spread in energy (eV$^2$) of the Hamiltonian
+projected onto the Wannier functions. `seedname.eig` is required.
+`Omega Total` then reports $F$, while `Omega R` and `Omega E` report
+$\Omega$ and $\Xi$. Not available with `gamma_only`, `site_symmetry`,
+`precond` or selective localisation. Convergence is slower than for
+MLWFs, particularly with a disentanglement window.
+
+The default value is 0.0 (MLWFs).
+
 ## Post-Processing
 
 Capabilities:
