@@ -1,0 +1,4 @@
+ Wannier90: Execution started on  2Dec2026 at 00:07:25
+ Exiting.......
+ Error: dlwf_gamma > 0 is not implemented with gamma_only
+ (rank: 0)

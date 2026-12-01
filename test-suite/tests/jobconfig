@@ -22,6 +22,52 @@ program = WANNIER90_WOUT_OK
 inputs_args = ('silicon.win', '')
 output = silicon.wout
 
+[testw90_example03_dlwf]
+program = WANNIER90_DLWF_WOUT_OK
+inputs_args = ('silicon.win', '')
+output = silicon.wout
+
+[testw90_example03_dlwf_window]
+program = WANNIER90_DLWF_WOUT_OK
+inputs_args = ('silicon.win', '')
+output = silicon.wout
+
+# dlwf_gamma > 0 without seedname.eig must stop with an input error
+[testw90_dlwf_no_eig/]
+program = WANNIER90_WERR_FAIL
+inputs_args = ('GaAs.win', '')
+output = GaAs.werr
+
+# dlwf_gamma outside [0,1) must stop with an input error
+[testw90_dlwf_err_range/]
+program = WANNIER90_WERR_FAIL
+inputs_args = ('GaAs.win', '')
+output = GaAs.werr
+
+# dlwf_gamma > 0 with selective localisation must stop with an input error
+[testw90_dlwf_err_slwf/]
+program = WANNIER90_WERR_FAIL
+inputs_args = ('GaAs.win', '')
+output = GaAs.werr
+
+# dlwf_gamma > 0 with gamma_only must stop at input parsing
+[testw90_dlwf_err_gamma_only/]
+program = WANNIER90_WERR_FAIL
+inputs_args = ('benzene.win', '')
+output = benzene.werr
+
+# dlwf_gamma > 0 with site_symmetry must stop with an input error
+[testw90_dlwf_err_sitesym/]
+program = WANNIER90_WERR_FAIL
+inputs_args = ('GaAs.win', '')
+output = GaAs.werr
+
+# dlwf_gamma > 0 with precond must stop with an input error
+[testw90_dlwf_err_precond/]
+program = WANNIER90_WERR_FAIL
+inputs_args = ('GaAs.win', '')
+output = GaAs.werr
+
 # Silicon, 4 valence bands + 4 conduction bands; interpolated bandstructure, checking the labelinfo.dat file
 [testw90_example03_labelinfo]
 program = WANNIER90_LABELINFO

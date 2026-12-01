@@ -1,0 +1,4 @@
+ Wannier90: Execution started on  1Dec2026 at 23:52:53
+ Exiting.......
+ No GaAs.eig file found. Needed for disentanglement, interpolation and dlwf_gamma > 0
+ (rank: 0)

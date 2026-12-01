@@ -25,6 +25,13 @@ near_neigh_re = re.compile(r"^\s*\|\s+(\d+)\s+([\d\.]+)\s*(\d+)\s*")
 # 4: spread
 spread_re = re.compile(r"^\s*WF centre and spread\s+(\d+)\s+\(\s*([0-9\.-]+)\s*,\s*([0-9\.-]+)\s*,\s*([0-9\.-]+)\s*\)\s*([0-9\.-]+)\s*$")
 
+# Match the 'WF energy centre and spread' line (dually localised WFs).
+# Groups:
+# 0: idx
+# 1: energy centre (eV)
+# 2: energy spread (eV^2)
+espread_re = re.compile(r"^\s*WF energy centre and spread\s+(\d+)\s+\(\s*([0-9\.-]+)\s*\)\s*([0-9\.-]+)\s*$")
+
 # Match the lines with the Omegas
 # Groups:
 # 0: Omega_*
@@ -36,6 +43,8 @@ omegaIOD_C_re = re.compile(r"Omega\ IOD_C\s+=\s*([0-9\.-]+)\s*$")
 omegaRest_re = re.compile(r"Omega\ Rest\s+=\s*([0-9\.-]+)\s*$")
 penaltyfunc_re = re.compile(r"Penalty\ func\s+=\s*([0-9\.-]+)\s*$")
 omegaTotal_C_re = re.compile(r"Omega\ Total_C\s+=\s*([0-9\.-]+)\s*$")
+omegaE_re = re.compile(r"Omega\ E\s+=\s*([0-9\.-]+)\s*$")
+omegaDLWF_re = re.compile(r"Omega\ DLWF\s+=\s*([0-9\.-]+)\s*$")
 
 ## A comment on regexps: re.match only checks the beginning of the line, while
 ## re.search anywhere in the string (like perl)
@@ -105,17 +114,27 @@ def parse(fname):
 
         ###############################################################
         # Final state spreads and centres: get all lines after
-        # 'Final state' that contain the spreads
+        # 'Final state' that contain the spreads, followed (for dually
+        # localised WFs) by the energy centres and spreads
         if "Final State" in l:
             for l2 in lines[lno+1:]:
                 match = spread_re.search(l2)
-                if not match:
-                    break
-                _, x, y, z, s = match.groups()
-                retdict["final_centres_x"].append(float(x))
-                retdict["final_centres_y"].append(float(y))
-                retdict["final_centres_z"].append(float(z))
-                retdict["final_spreads"].append(float(s))
+                if match:
+                    _, x, y, z, s = match.groups()
+                    retdict["final_centres_x"].append(float(x))
+                    retdict["final_centres_y"].append(float(y))
+                    retdict["final_centres_z"].append(float(z))
+                    retdict["final_spreads"].append(float(s))
+                    continue
+                match = espread_re.search(l2)
+                if match:
+                    _, e, s = match.groups()
+                    retdict["final_energy_centres"].append(float(e))
+                    retdict["final_energy_spreads"].append(float(s))
+                    continue
+                if "Sum of centres and spreads" in l2:
+                    continue
+                break
             continue
         ###############################################################
         # various Omegas (four numbers, typically at the end)
@@ -150,6 +169,14 @@ def parse(fname):
         match = omegaTotal_C_re.search(l)
         if match:
             retdict["omegaTotal_C"].append(float(match.groups()[0]))
+            continue
+        match = omegaE_re.search(l)
+        if match:
+            retdict["omegaE"].append(float(match.groups()[0]))
+            continue
+        match = omegaDLWF_re.search(l)
+        if match:
+            retdict["omegaDLWF"].append(float(match.groups()[0]))
             continue
         ###############################################################
 

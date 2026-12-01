@@ -60,6 +60,8 @@ set(test_names
                 testw90_example02_restart
                 testw90_example03
                 testw90_example03_bands_plot
+                testw90_example03_dlwf
+                testw90_example03_dlwf_window
                 testw90_example03_explicit_kpath_band_kpt
                 testw90_example03_explicit_kpath_bands_plot
                 testw90_example03_explicit_kpath_labelinfo
@@ -95,6 +97,12 @@ set(test_names
                 testw90_write_u_matrices
                 testw90_write_u_matrices_disent
                 testw90_readin_b_vec
+                testw90_dlwf_no_eig # expects to fail MUST BE AT END OF LIST (MPI subsystem left defunct)
+                testw90_dlwf_err_range # expects to fail MUST BE AT END OF LIST (MPI subsystem left defunct)
+                testw90_dlwf_err_slwf # expects to fail MUST BE AT END OF LIST (MPI subsystem left defunct)
+                testw90_dlwf_err_gamma_only # expects to fail MUST BE AT END OF LIST (MPI subsystem left defunct)
+                testw90_dlwf_err_sitesym # expects to fail MUST BE AT END OF LIST (MPI subsystem left defunct)
+                testw90_dlwf_err_precond # expects to fail MUST BE AT END OF LIST (MPI subsystem left defunct)
                 testw90_nnkpt4 # expects to fail MUST BE AT END OF LIST (MPI subsystem left defunct)
                 testw90_nnkpt5 # expects to fail MUST BE AT END OF LIST (MPI subsystem left defunct)
 )
@@ -121,3 +129,27 @@ foreach (test IN LISTS test_names)
 			PROCESSORS ${num_procs}
 	)
 endforeach ()
+
+## Finite-difference check of the gradient of the dually localised WF functional
+## (test-suite/tools/dlwf_fd_check.py; skipped if numpy is not available)
+if (Wannier90_MPI)
+	set(dlwf_fd_mpiexec mpirun)
+	if (MPIEXEC_EXECUTABLE)
+		set(dlwf_fd_mpiexec ${MPIEXEC_EXECUTABLE})
+	endif ()
+	set(dlwf_fd_env "MPIEXEC=${dlwf_fd_mpiexec};NP=2")
+	set(num_procs 2)
+else ()
+	set(dlwf_fd_env "MPIEXEC=;NP=1")
+	set(num_procs 1)
+endif ()
+add_test(NAME testw90_dlwf_gradient
+		COMMAND Python::Interpreter ${CMAKE_CURRENT_BINARY_DIR}/../tools/dlwf_fd_check.py
+		${CMAKE_CURRENT_BINARY_DIR}/testw90_dlwf_gradient GaAs
+		${CMAKE_CURRENT_BINARY_DIR}/testw90_dlwf_gradient/work 0.9 1
+)
+set_tests_properties(testw90_dlwf_gradient PROPERTIES
+		ENVIRONMENT "W90X=${CMAKE_CURRENT_BINARY_DIR}/../../wannier90.x;FD_TOL=1e-6;${dlwf_fd_env}"
+		PROCESSORS ${num_procs}
+		SKIP_RETURN_CODE 77
+)
