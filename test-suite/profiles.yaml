@@ -293,6 +293,34 @@ wannier90_umat:
   tolerances:
     size: {abs: 1.0e-5, rel: 1.0e-5}
 
+wannier90_dlwf_wout:
+  # Dually localised WFs: adds energy centres/spreads (eV, eV^2), Omega R (spatial) and
+  # Omega E; Omega Total is the minimised functional. In the converged testw90_example03_dlwf,
+  # Omega Total agrees to ~3e-9 across MPI rank counts (1-4), while Omega OD/R/E and the
+  # per-WF values move along a soft direction of the minimum, by up to ~1.5e-5 and ~1.0e-4
+  # respectively; hence 2e-4 for the per-WF energy centres and spreads.
+  program: wannier90
+  parser: parse_wout
+  tolerances:
+    final_centres_x: {abs: 1.0e-4, rel: 1.0e-4}
+    final_centres_y: {abs: 1.0e-4, rel: 1.0e-4}
+    final_centres_z: {abs: 1.0e-4, rel: 1.0e-4}
+    final_spreads: {abs: 1.0e-4, rel: 1.0e-4}
+    final_energy_centres: {abs: 2.0e-4, rel: 2.0e-4}
+    final_energy_spreads: {abs: 2.0e-4, rel: 2.0e-4}
+    omegaI: {abs: 1.0e-6, rel: 1.0e-6}
+    omegaD: {abs: 1.0e-5, rel: 1.0e-5}
+    omegaOD: {abs: 5.0e-5, rel: 5.0e-5}
+    omegaE: {abs: 5.0e-5, rel: 5.0e-5}
+    omegaR: {abs: 5.0e-5, rel: 5.0e-5}
+    omegaTotal: {abs: 1.0e-6, rel: 1.0e-6}
+    near_neigh_dist: {abs: 1.0e-6, rel: 1.0e-6}
+    near_neigh_mult: {abs: 1.0e-6, rel: 1.0e-6}
+    completeness_x: {abs: 1.0e-6, rel: 1.0e-6}
+    completeness_y: {abs: 1.0e-6, rel: 1.0e-6}
+    completeness_z: {abs: 1.0e-6, rel: 1.0e-6}
+    completeness_weight: {abs: 1.0e-6, rel: 1.0e-6}
+
 wannier90_werr:
   program: wannier90
   parser: parse_werr

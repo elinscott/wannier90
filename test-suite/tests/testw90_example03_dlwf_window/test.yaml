@@ -1,0 +1,9 @@
+# testw90_example03_dlwf_window
+
+description: "Silicon, dually localised WFs with the outer window starting above the lowest band; ten iterations, not converged: a regression check of the window indexing"
+profile: wannier90_dlwf_wout
+runs:
+  - input: silicon.win
+    output: silicon.wout
+prepare:
+  - bunzip2: "*.mmn.bz2"

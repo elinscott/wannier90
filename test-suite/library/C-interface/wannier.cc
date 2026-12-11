@@ -26,6 +26,7 @@
 
 #include "wannier90.h"
 #include <cassert>
+#include <cmath>
 #include <complex>
 #include <filesystem>
 #include <fstream>
@@ -196,6 +197,20 @@ int main(int argc, char* argv[]) {
         double wannier_spr[nw];
         w90_get_centres(w90glob, &wannier_ctr[0][0]);
         w90_get_spreads(w90glob, wannier_spr);
+
+        // dually localised WFs (dlwf_gamma > 0 in the .win): energy centres and spreads are
+        // zero otherwise; the spatial spread always equals the sum of the WF spreads
+        double energy_ctr[nw];
+        double energy_spr[nw];
+        double spatial, sum_spr = 0.0;
+        w90_get_energy_centres(w90glob, energy_ctr);
+        w90_get_energy_spreads(w90glob, energy_spr);
+        w90_get_spatial_spread(w90glob, &spatial);
+        for (int i = 0; i < nw; i++) {
+                sum_spr += wannier_spr[i];
+                assert(energy_spr[i] >= 0.0);
+        }
+        assert(std::fabs(spatial - sum_spr) <= 1e-8 * std::fabs(spatial));
         w90_delete(&w90glob);
 
 #ifdef W90_MPI

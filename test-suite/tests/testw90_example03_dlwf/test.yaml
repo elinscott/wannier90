@@ -1,0 +1,9 @@
+# testw90_example03_dlwf
+
+description: "Silicon, dually localised WFs at dlwf_gamma = 0.47714, run to convergence"
+profile: wannier90_dlwf_wout
+runs:
+  - input: silicon.win
+    output: silicon.wout
+prepare:
+  - bunzip2: "*.mmn.bz2"
